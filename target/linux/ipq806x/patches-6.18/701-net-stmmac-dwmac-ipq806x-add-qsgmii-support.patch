@@ -10,25 +10,26 @@ qcom,id instead of relying on the probe order.
 
 Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
 ---
- .../net/ethernet/stmicro/stmmac/dwmac-ipq806x.c    |  181 +++++++++++++++++---
+ .../net/ethernet/stmicro/stmmac/dwmac-ipq806x.c    |  179 +++++++++++++++++---
  drivers/net/ethernet/stmicro/stmmac/stmmac_main.c  |    4 
  .../net/ethernet/stmicro/stmmac/stmmac_platform.c  |    6 +
  include/linux/stmmac.h                             |    1 
- 4 files changed, 167 insertions(+), 25 deletions(-)
+ 4 files changed, 167 insertions(+), 23 deletions(-)
 --- a/drivers/net/ethernet/stmicro/stmmac/dwmac-ipq806x.c
 +++ b/drivers/net/ethernet/stmicro/stmmac/dwmac-ipq806x.c
-@@ -29,6 +29,10 @@
+@@ -29,6 +29,11 @@
  #include <linux/module.h>
  #include <linux/sys_soc.h>
  #include <linux/bitfield.h>
 +#include <linux/mdio.h>
 +#include <linux/stdarg.h>
++#include <linux/mutex.h>
 +#include <linux/netdevice.h>
 +#include <linux/rtnetlink.h>
  
  #include "stmmac_platform.h"
  
-@@ -52,6 +56,7 @@
+@@ -52,6 +57,7 @@
   */
  #define NSS_COMMON_CLK_SRC_CTRL_RGMII(x)	1
  #define NSS_COMMON_CLK_SRC_CTRL_SGMII(x)	((x >= 2) ? 1 : 0)
@@ -36,7 +37,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  
  #define NSS_COMMON_GMAC_CTL(x)			(0x30 + (x * 4))
  #define NSS_COMMON_GMAC_CTL_CSYS_REQ		BIT(19)
-@@ -66,6 +71,7 @@
+@@ -66,6 +72,7 @@
  #define NSS_COMMON_CLK_DIV_SGMII_100		4
  #define NSS_COMMON_CLK_DIV_SGMII_10		49
  
@@ -44,7 +45,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  #define QSGMII_PCS_ALL_CH_CTL			0x80
  #define QSGMII_PCS_CH_SPEED_FORCE		BIT(1)
  #define QSGMII_PCS_CH_SPEED_10			0x0
-@@ -80,6 +86,20 @@
+@@ -80,6 +87,20 @@
  #define QSGMII_PCS_CAL_LCKDT_CTL		0x120
  #define QSGMII_PCS_CAL_LCKDT_CTL_RST		BIT(19)
  
@@ -65,7 +66,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  /* Only GMAC1/2/3 support SGMII and their CTL register are not contiguous */
  #define QSGMII_PHY_SGMII_CTL(x)			((x == 1) ? 0x134 : \
  						 (0x13c + (4 * (x - 2))))
-@@ -103,6 +123,40 @@
+@@ -103,6 +124,41 @@
  #define QSGMII_PHY_TX_DRV_AMP_MASK		GENMASK(31, 28)
  #define QSGMII_PHY_TX_DRV_AMP(x)		FIELD_PREP(QSGMII_PHY_TX_DRV_AMP_MASK, (x))
  
@@ -101,12 +102,13 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
 +#define QSGMII_PHY_QSGMII_CTL			0x7C
 +#define QSGMII_TX_SLC_CTL(n)			BIT(28 + (n))
 +
-+static atomic_t gmac_probe_order = ATOMIC_INIT(0);
++static DEFINE_MUTEX(qsgmii_lock);
++static bool qsgmii_global_ready;
 +
  struct ipq806x_gmac {
  	struct platform_device *pdev;
  	struct regmap *nss_common;
-@@ -110,6 +164,7 @@ struct ipq806x_gmac {
+@@ -110,6 +166,7 @@
  	uint32_t id;
  	struct clk *core_clk;
  	phy_interface_t phy_mode;
@@ -114,7 +116,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  };
  
  static int get_clk_div_sgmii(struct ipq806x_gmac *gmac, int speed)
-@@ -180,6 +235,7 @@ static int ipq806x_gmac_set_speed(struct
+@@ -180,6 +237,7 @@
  		break;
  
  	case PHY_INTERFACE_MODE_SGMII:
@@ -122,7 +124,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  		div = get_clk_div_sgmii(gmac, speed);
  		clk_bits = NSS_COMMON_CLK_GATE_GMII_RX_EN(gmac->id) |
  			   NSS_COMMON_CLK_GATE_GMII_TX_EN(gmac->id);
-@@ -211,12 +267,46 @@ static int ipq806x_gmac_set_speed(struct
+@@ -211,12 +269,42 @@
  	return 0;
  }
  
@@ -133,10 +135,6 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
 +	u32 pcs_qsgmii_ctl_val;
 +
 +	if (gmac->phy_mode != PHY_INTERFACE_MODE_QSGMII)
-+		return 0;
-+
-+	/* Only once for first gmac */
-+	if (gmac->id != 0)
 +		return 0;
 +
 +	pcs_qsgmii_ctl_val = PCS_QSGMII_ATHR_CSCO_AUTONEG |
@@ -172,7 +170,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  
  	if (of_property_read_u32(dev->of_node, "qcom,id", &gmac->id) < 0) {
  		dev_err(dev, "missing qcom id property\n");
-@@ -331,6 +421,7 @@ ipq806x_gmac_configure_qsgmii_params(str
+@@ -331,6 +419,7 @@
  	u32 qsgmii_param;
  
  	switch (gmac->id) {
@@ -180,7 +178,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  	case 1:
  		soc = soc_device_match(ipq806x_gmac_soc_v1);
  
-@@ -350,8 +441,8 @@ ipq806x_gmac_configure_qsgmii_params(str
+@@ -350,8 +439,8 @@
  		qsgmii_param = QSGMII_PHY_RX_DC_BIAS(0x3) |
  			       QSGMII_PHY_TX_DRV_AMP(0xc);
  		break;
@@ -191,7 +189,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  		return -EINVAL;
  	}
  
-@@ -374,34 +465,34 @@ ipq806x_gmac_configure_qsgmii_params(str
+@@ -374,34 +463,29 @@
  static int ipq806x_gmac_probe(struct platform_device *pdev)
  {
  	struct plat_stmmacenet_data *plat_dat;
@@ -226,11 +224,6 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  
 -	regmap_write(gmac->qsgmii_csr, QSGMII_PCS_CAL_LCKDT_CTL,
 -		     QSGMII_PCS_CAL_LCKDT_CTL_RST);
-+	/* qsgmii enforce probe order */
-+	if (gmac->phy_mode == PHY_INTERFACE_MODE_QSGMII &&
-+	    atomic_read(&gmac_probe_order) != gmac->id)
-+		return -EPROBE_DEFER;
-+
 +	val = stmmac_get_platform_resources(pdev, &gmac->stmmac_res);
 +	if (val)
 +		return val;
@@ -241,7 +234,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  
  	/* Inter frame gap is set to 12 */
  	val = 12 << NSS_COMMON_GMAC_CTL_IFG_OFFSET |
-@@ -416,6 +507,7 @@ static int ipq806x_gmac_probe(struct pla
+@@ -416,6 +500,7 @@
  		val |= NSS_COMMON_GMAC_CTL_PHY_IFACE_SEL;
  		break;
  	case PHY_INTERFACE_MODE_SGMII:
@@ -249,7 +242,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  		val &= ~NSS_COMMON_GMAC_CTL_PHY_IFACE_SEL;
  		break;
  	default:
-@@ -438,11 +530,20 @@ static int ipq806x_gmac_probe(struct pla
+@@ -438,11 +523,20 @@
  		val |= NSS_COMMON_CLK_SRC_CTRL_SGMII(gmac->id) <<
  			NSS_COMMON_CLK_SRC_CTRL_OFFSET(gmac->id);
  		break;
@@ -270,7 +263,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  	/* Enable PTP clock */
  	regmap_read(gmac->nss_common, NSS_COMMON_CLK_GATE, &val);
  	val |= NSS_COMMON_CLK_GATE_PTP_EN(gmac->id);
-@@ -455,6 +556,7 @@ static int ipq806x_gmac_probe(struct pla
+@@ -455,6 +549,7 @@
  			NSS_COMMON_CLK_GATE_RGMII_TX_EN(gmac->id);
  		break;
  	case PHY_INTERFACE_MODE_SGMII:
@@ -278,29 +271,41 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  		val |= NSS_COMMON_CLK_GATE_GMII_RX_EN(gmac->id) |
  				NSS_COMMON_CLK_GATE_GMII_TX_EN(gmac->id);
  		break;
-@@ -463,24 +565,53 @@ static int ipq806x_gmac_probe(struct pla
+@@ -463,7 +558,8 @@
  	}
  	regmap_write(gmac->nss_common, NSS_COMMON_CLK_GATE, val);
  
 -	if (gmac->phy_mode == PHY_INTERFACE_MODE_SGMII) {
--		err = ipq806x_gmac_configure_qsgmii_params(gmac);
 +	switch (gmac->phy_mode) {
 +	case PHY_INTERFACE_MODE_SGMII:
-+	case PHY_INTERFACE_MODE_QSGMII:
-+		if (gmac->phy_mode == PHY_INTERFACE_MODE_SGMII) {
-+			err = ipq806x_gmac_configure_qsgmii_params(gmac);
-+			if (err)
-+				return err;
-+		}
+ 		err = ipq806x_gmac_configure_qsgmii_params(gmac);
+ 		if (err)
+ 			return err;
+@@ -471,16 +567,53 @@
+ 		err = ipq806x_gmac_configure_qsgmii_pcs_speed(gmac);
+ 		if (err)
+ 			return err;
 +
-+		err = ipq806x_gmac_configure_qsgmii_pcs_speed(gmac);
- 		if (err)
- 			return err;
- 
--		err = ipq806x_gmac_configure_qsgmii_pcs_speed(gmac);
 +		err = ipq806x_gmac_configure_qsgmii_global(gmac);
- 		if (err)
- 			return err;
++		if (err)
++			return err;
++		break;
++	case PHY_INTERFACE_MODE_QSGMII:
++		/*
++		 * The QSGMII control register is shared by all four lanes.
++		 * Program it once, on whichever GMAC probes first, rather
++		 * than requiring the GMAC IDs to probe in numeric order.
++		 */
++		mutex_lock(&qsgmii_lock);
++		err = ipq806x_gmac_configure_qsgmii_pcs_speed(gmac);
++		if (!err && !qsgmii_global_ready) {
++			err = ipq806x_gmac_configure_qsgmii_global(gmac);
++			if (!err)
++				qsgmii_global_ready = true;
++		}
++		mutex_unlock(&qsgmii_lock);
++		if (err)
++			return err;
 +		break;
 +	default:
 +		break;
@@ -328,18 +333,13 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
 +		}
 +	}
 +
-+	/* Increment for next GMAC */
-+	if (gmac->phy_mode == PHY_INTERFACE_MODE_QSGMII) {
-+		atomic_inc(&gmac_probe_order);
-+	}
-+
 +	return 0;
  
  err_unsupported_phy:
  	dev_err(&pdev->dev, "Unsupported PHY mode: \"%s\"\n",
 --- a/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c
 +++ b/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c
-@@ -7779,6 +7779,10 @@ int stmmac_dvr_probe(struct device *devi
+@@ -7783,6 +7783,10 @@
  		goto error_phy_setup;
  	}
  
@@ -352,7 +352,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  		dev_err(priv->device, "%s: ERROR %i registering the device\n",
 --- a/drivers/net/ethernet/stmicro/stmmac/stmmac_platform.c
 +++ b/drivers/net/ethernet/stmicro/stmmac/stmmac_platform.c
-@@ -432,6 +432,7 @@ stmmac_probe_config_dt(struct platform_d
+@@ -430,6 +430,7 @@
  	struct plat_stmmacenet_data *plat;
  	struct stmmac_dma_cfg *dma_cfg;
  	static int bus_id = -ENODEV;
@@ -360,7 +360,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  	int phy_mode;
  	void *ret;
  	int rc;
-@@ -483,6 +484,11 @@ stmmac_probe_config_dt(struct platform_d
+@@ -481,6 +482,11 @@
  	/* Default to phy auto-detection */
  	plat->phy_addr = -1;
  
@@ -374,7 +374,7 @@ Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
  	 */
 --- a/include/linux/stmmac.h
 +++ b/include/linux/stmmac.h
-@@ -196,6 +196,7 @@ struct plat_stmmacenet_data {
+@@ -196,6 +196,7 @@
  	enum dwmac_core_type core_type;
  	int bus_id;
  	int phy_addr;
