@@ -1,3 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rafal Boni <rafal.boni@gmail.com>
+Date: Tue, 25 Aug 2026 22:10:28 -0400
+Subject: [PATCH] net: phy: aquantia: fix link modes for AQR105
+
+Fix the link modes reported for the AQR105 by reading the system
+interface type from the PHY status register and mapping it to the
+corresponding phy_interface_t.
+
+When the marvell,fixed-system-interface DT property is present, skip
+that update and advertise only the modes supported by the fixed SGMII+
+system interface.
+
+Signed-off-by: Rafal Boni <rafal.boni@gmail.com>
+---
+ drivers/net/phy/aquantia/aquantia_main.c |  119 +++++++++++++++++++-----------
+ 1 file changed, 75 insertions(+), 44 deletions(-)
 --- a/drivers/net/phy/aquantia/aquantia_main.c
 +++ b/drivers/net/phy/aquantia/aquantia_main.c
 @@ -13,6 +13,7 @@

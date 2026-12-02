@@ -1,3 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chris Lockwood <35789363+slow-boat@users.noreply.github.com>
+Date: Fri, 27 Feb 2026 20:01:22 +0800
+Subject: [PATCH] net: phy: aquantia: fix link modes for AQR105
+
+Fix the link modes reported for the AQR105 by reading the system
+interface type from the PHY status register and mapping it to the
+corresponding phy_interface_t.
+
+When the marvell,fixed-system-interface DT property is present, skip
+that update and advertise only the modes supported by the fixed SGMII+
+system interface.
+
+Signed-off-by: Chris Lockwood <35789363+slow-boat@users.noreply.github.com>
+---
+ drivers/net/phy/aquantia/aquantia_main.c |  151 +++++++++++++++++++++++-------
+ 1 file changed, 116 insertions(+), 35 deletions(-)
 --- a/drivers/net/phy/aquantia/aquantia_main.c
 +++ b/drivers/net/phy/aquantia/aquantia_main.c
 @@ -12,6 +12,7 @@
