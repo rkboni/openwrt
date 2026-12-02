@@ -1,4 +1,6 @@
-From: OpenWrt ath10k-ct bugfix
+From 1f4f5323ba16bb41913e05f2effeccfb74f857ad Mon Sep 17 00:00:00 2001
+From: Rafal Boni <rafal.boni@gmail.com>
+Date: Fri, 27 Nov 2026 16:59:07 -0500
 Subject: [PATCH] ath10k-ct: derive rate-override indexes from the firmware
  rate-table NSS, not from the board chain count
 
@@ -35,6 +37,17 @@ produce a bit-identical rate-override set, so they are unaffected.
 A fwrate_nss module parameter allows overriding the assumed rate-table
 geometry (fwrate_nss=N) or disabling the CT ratemask feature altogether
 (fwrate_nss=-1) for firmware images that are not characterised here.
+
+Based on a proposal by xueru on the OpenWrt forum.
+Link: https://forum.openwrt.org/t/major-channel-width-problems-with-the-cisco-meraki-mr42-potential-solution/253802
+Link: https://github.com/greearb/ath10k-ct/pull/240
+Assisted-by: Claude:claude-opus-5
+Signed-off-by: Christopher Warta <warta.christopher@gmail.com>
+Signed-off-by: Rafal Boni <rafal.boni@gmail.com>
+---
+ ath10k-7.2/mac.c | 138 +++++++++++++++++++++++++++++++++++------------
+ 1 file changed, 105 insertions(+), 33 deletions(-)
+
 --- a/ath10k-7.2/mac.c
 +++ b/ath10k-7.2/mac.c
 @@ -327,6 +327,17 @@ int ath10k_modparam_target_num_vdevs_ct
