@@ -8,6 +8,7 @@ copied into plat_stmmacenet_data and used as the initial netdev name.
 This lets the IPQ806x GMACs be named after their switch ports instead of
 relying on probe order.
 
+Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
 Signed-off-by: Rafal Boni <rafal.boni@gmail.com>
 ---
  drivers/net/ethernet/stmicro/stmmac/stmmac_main.c  |    4 ++++

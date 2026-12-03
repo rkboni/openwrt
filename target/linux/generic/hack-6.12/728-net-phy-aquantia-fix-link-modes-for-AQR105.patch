@@ -11,7 +11,7 @@ When the marvell,fixed-system-interface DT property is present, skip
 that update and advertise only the modes supported by the fixed SGMII+
 system interface.
 
-Signed-off-by: Chris Lockwood <35789363+slow-boat@users.noreply.github.com>
+Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
 ---
  drivers/net/phy/aquantia/aquantia_main.c |  151 +++++++++++++++++++++++-------
  1 file changed, 116 insertions(+), 35 deletions(-)
