@@ -190,6 +190,13 @@
 			output-low;
 		};
 	};
+
+	tlc-power-hog {
+		gpio-hog;
+		gpios = <68 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "tlc59108-power";
+	};
 };
 
 &art_nvmem {
