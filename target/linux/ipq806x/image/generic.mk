@@ -325,7 +325,7 @@ define Device/meraki_mr42
 		-kmod-phy-qcom-ipq806x-usb -kmod-usb3 -kmod-usb-dwc3-qcom \
 		-uboot-envtools ath10k-firmware-qca9887-ct \
 		ath10k-firmware-qca99x0-ct kmod-eeprom-at24 kmod-hwmon-ina2xx \
-		kmod-leds-tlc591xx
+		kmod-i2c-gpio kmod-leds-tlc591xx
 endef
 TARGET_DEVICES += meraki_mr42
 

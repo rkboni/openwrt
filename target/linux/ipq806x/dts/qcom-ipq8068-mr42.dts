@@ -49,6 +49,85 @@
 			gpios = <&qcom_pinmux 32 GPIO_ACTIVE_HIGH>;
 		};
 	};
+
+	i2c1: i2c@1 {
+		compatible = "i2c-gpio";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		reg = <1>;
+
+		gpios = <&qcom_pinmux 24 GPIO_ACTIVE_HIGH
+			 &qcom_pinmux 25 GPIO_ACTIVE_HIGH>;
+		i2c-gpio,delay-us = <10>;
+		i2c-gpio,sda-open-drain;
+		i2c-gpio,scl-open-drain;
+
+		pinctrl-0 = <&i2c0_gpio_pins>;
+		pinctrl-names = "default";
+
+		ina2xx@40 {
+			compatible = "ina219";
+			shunt-resistor = <40000>;
+			reg = <0x40>;
+		};
+
+		eeprom@56 {
+			compatible = "atmel,24c64";
+			pagesize = <32>;
+			reg = <0x56>;
+			read-only;
+
+			nvmem-layout {
+				compatible = "fixed-layout";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				mac_address: mac-address@66 {
+					compatible = "mac-base";
+					reg = <0x66 0x6>;
+					#nvmem-cell-cells = <1>;
+				};
+			};
+		};
+	};
+
+	i2c2: i2c@2 {
+		compatible = "i2c-gpio";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		reg = <2>;
+
+		gpios = <&qcom_pinmux 29 GPIO_ACTIVE_HIGH
+			 &qcom_pinmux 30 GPIO_ACTIVE_HIGH>;
+		i2c-gpio,delay-us = <10>;
+		i2c-gpio,sda-open-drain;
+		i2c-gpio,scl-open-drain;
+
+		pinctrl-0 = <&i2c1_gpio_pins>;
+		pinctrl-names = "default";
+
+		tlc591xx@40 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "ti,tlc59108";
+			reg = <0x40>;
+
+			red@0 {
+				label = "red:user";
+				reg = <0x0>;
+			};
+
+			green@1 {
+				label = "green:user";
+				reg = <0x1>;
+			};
+
+			blue@2 {
+				label = "blue:user";
+				reg = <0x2>;
+			};
+		};
+	};
 };
 
 &gmac3 {
@@ -61,77 +140,6 @@
 
 	nvmem-cells = <&mac_address 0>;
 	nvmem-cell-names = "mac-address";
-};
-
-&gsbi2 {
-	status = "okay";
-	qcom,mode = <GSBI_PROT_I2C>;
-};
-
-&gsbi2_i2c {
-	status = "okay";
-
-	pinctrl-0 = <&i2c0_pins>;
-	pinctrl-names = "default";
-
-	ina2xx@40 {
-		compatible = "ina219";
-		shunt-resistor = <40000>;
-		reg = <0x40>;
-	};
-
-	eeprom@56 {
-		compatible = "atmel,24c64";
-		pagesize = <32>;
-		reg = <0x56>;
-		read-only;
-
-		nvmem-layout {
-			compatible = "fixed-layout";
-			#address-cells = <1>;
-			#size-cells = <1>;
-
-			mac_address: mac-address@66 {
-				compatible = "mac-base";
-				reg = <0x66 0x6>;
-				#nvmem-cell-cells = <1>;
-			};
-		};
-	};
-};
-
-&gsbi6 {
-	qcom,mode = <GSBI_PROT_I2C>;
-	status = "okay";
-};
-
-&gsbi6_i2c {
-	status = "okay";
-
-	pinctrl-0 = <&i2c1_pins>;
-	pinctrl-names = "default";
-
-	tlc591xx@40 {
-		#address-cells = <1>;
-		#size-cells = <0>;
-		compatible = "ti,tlc59108";
-		reg = <0x40>;
-
-		red@0 {
-			label = "red:user";
-			reg = <0x0>;
-		};
-
-		green@1 {
-			label = "green:user";
-			reg = <0x1>;
-		};
-
-		blue@2 {
-			label = "blue:user";
-			reg = <0x2>;
-		};
-	};
 };
 
 &mdio0 {
@@ -152,13 +160,12 @@
 };
 
 &qcom_pinmux {
-	i2c0_pins: i2c0_pins {
+	i2c0_gpio_pins: i2c0_gpio_pins {
 		mux {
 			pins = "gpio24", "gpio25";
-			function = "gsbi2";
+			function = "gpio";
 			drive-strength = <2>;
 			bias-pull-up;
-			input;
 		};
 	};
 
@@ -171,13 +178,12 @@
 		};
 	};
 
-	i2c1_pins: i2c1_pins {
+	i2c1_gpio_pins: i2c1_gpio_pins {
 		mux {
 			pins = "gpio29", "gpio30";
-			function = "gsbi6";
+			function = "gpio";
 			drive-strength = <2>;
 			bias-pull-up;
-			input;
 		};
 	};
 
