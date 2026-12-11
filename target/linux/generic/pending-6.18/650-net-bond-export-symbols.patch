@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chris Lockwood <chris.lockwood@avi.com.au>
+Date: Mon, 23 Feb 2026 19:01:54 +0800
+Subject: [PATCH] net: bonding: export bond_enslave, bond_setup and __bond_opt_set
+
+Export the bonding helpers needed by the phy-proxy driver so it can
+create and configure bond devices from a kernel module.
+
+Signed-off-by: Chris Lockwood <chris.lockwood@avi.com.au>
+---
+ drivers/net/bonding/bond_main.c    |    2 ++
+ drivers/net/bonding/bond_options.c |    2 ++
+ 2 files changed, 4 insertions(+)
+--- a/drivers/net/bonding/bond_main.c
++++ b/drivers/net/bonding/bond_main.c
+@@ -2406,6 +2406,7 @@ err_undo_flags:
+ 
+ 	return res;
+ }
++EXPORT_SYMBOL_GPL(bond_enslave);
+ 
+ /* Try to release the slave device <slave> from the bond device <master>
+  * It is legal to access curr_active_slave without a lock because all the function
+@@ -6049,6 +6050,7 @@ void bond_setup(struct net_device *bond_
+ 		bond_dev->features |= BOND_XFRM_FEATURES;
+ #endif /* CONFIG_XFRM_OFFLOAD */
+ }
++EXPORT_SYMBOL_GPL(bond_setup);
+ 
+ /* Destroy a bonding device.
+  * Must be under rtnl_lock when this function is called.
+--- a/drivers/net/bonding/bond_options.c
++++ b/drivers/net/bonding/bond_options.c
+@@ -829,6 +829,8 @@ out:
+ 
+ 	return ret;
+ }
++EXPORT_SYMBOL_GPL(__bond_opt_set);
++
+ /**
+  * __bond_opt_set_notify - set a bonding option
+  * @bond: target bond device
