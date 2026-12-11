@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rafal Boni <rafal.boni@gmail.com>
+Date: Thu, 10 Dec 2026 12:00:00 -0500
+Subject: [PATCH] arm64: dts: broadcom: archer-a20-v1: enable PCIe
+
+All three PCIe links are populated on this board: the three BCM4365
+radios are wired to PCIE0, PCIE1 and PCIE2.  Enable the root complexes
+so the endpoints are enumerated.  b43-next binds to them without needing
+child nodes in the device tree.
+
+Signed-off-by: Rafal Boni <rafal.boni@gmail.com>
+---
+--- a/arch/arm64/boot/dts/broadcom/bcmbca/bcm4908-tplink-archer-a20-v1.dts
++++ b/arch/arm64/boot/dts/broadcom/bcmbca/bcm4908-tplink-archer-a20-v1.dts
+@@ -265,3 +265,21 @@
+ 		};
+ 	};
+ };
++
++/*
++ * All three PCIe links are populated on this board: the three BCM4365
++ * radios are wired to PCIE0, PCIE1 and PCIE2.  Let the root complexes
++ * enumerate them; b43-next binds to the endpoints without needing a
++ * child node in the device tree.
++ */
++&pcie0 {
++	status = "okay";
++};
++
++&pcie1 {
++	status = "okay";
++};
++
++&pcie2 {
++	status = "okay";
++};
